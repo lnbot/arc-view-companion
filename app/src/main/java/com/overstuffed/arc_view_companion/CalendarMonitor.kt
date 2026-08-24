@@ -211,7 +211,9 @@ class CalendarMonitor(
      * (up to [MAX_EVENTS] total).
      *
      * Only events whose [CalendarContract.Events.CALENDAR_ID] belongs to a selected calendar are
-     * included. Returns the list of epoch-seconds (millis / 1000) sorted chronologically.
+     * included. Events are ordered by ascending start time, and each event contributes two
+     * epoch-seconds to the returned list — its start time immediately followed by its end time
+     * (both millis / 1000).
      *
      * Returns an empty list if [READ_CALENDAR] is not granted, no calendars are selected, or the
      * query fails.
@@ -240,7 +242,7 @@ class CalendarMonitor(
         // The IDs are Longs so this is SQL-injection-safe.
         val placeholders = selectedIds.joinToString(",") { "?" }
         val selection = """
-            ${CalendarContract.Events.DTSTART} >= ? AND
+            ${CalendarContract.Events.DTEND} >= ? AND
             ${CalendarContract.Events.DTSTART} <= ? AND
             ${CalendarContract.Events.CALENDAR_ID} IN ($placeholders) AND
             ${CalendarContract.Events.ALL_DAY} != 1
@@ -251,7 +253,10 @@ class CalendarMonitor(
             *selectedIds.map { it.toString() }.toTypedArray(),
         )
 
-        val projection = arrayOf(CalendarContract.Events.DTSTART)
+        val projection = arrayOf(
+            CalendarContract.Events.DTSTART,
+            CalendarContract.Events.DTEND,
+        )
         val sortOrder = "${CalendarContract.Events.DTSTART} ASC"
 
         val epochSeconds = mutableListOf<Long>()
@@ -264,13 +269,21 @@ class CalendarMonitor(
                 sortOrder,
             )?.use { cursor ->
                 val dtStartCol = cursor.getColumnIndex(CalendarContract.Events.DTSTART)
+                val dtEndCol = cursor.getColumnIndex(CalendarContract.Events.DTEND)
                 if (dtStartCol < 0) {
                     Log.w(TAG, "queryUpcomingEvents: DTSTART column not found in cursor.")
                     return@use
                 }
-                while (cursor.moveToNext() && epochSeconds.size < MAX_EVENTS) {
+
+                while (cursor.moveToNext() && epochSeconds.size / 2 < MAX_EVENTS) {
                     val dtStartMillis = cursor.getLong(dtStartCol)
                     epochSeconds.add(dtStartMillis / 1000L)
+                    val dtEndMillis = if (dtEndCol >= 0) {
+                        cursor.getLong(dtEndCol)
+                    } else {
+                        dtStartMillis
+                    }
+                    epochSeconds.add(dtEndMillis / 1000L)
                 }
             } ?: Log.w(TAG, "queryUpcomingEvents: cursor was null (content provider not available).")
         } catch (e: SecurityException) {

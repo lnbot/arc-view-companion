@@ -1,4 +1,4 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -13,7 +13,7 @@ import android.util.Log
 import androidx.core.app.ServiceCompat
 
 /**
- * Foreground service that keeps Monologue Orbital Companion syncing in the background while at
+ * Foreground service that keeps Arc View Companion syncing in the background while at
  * least one sync feature (alarm or calendar) is enabled.
  *
  * The service runs only when [SyncCoordinator.isAlarmSyncEnabled] OR

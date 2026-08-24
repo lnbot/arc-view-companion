@@ -1,4 +1,4 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
  * screen updates the tile immediately. The tile also refreshes on [onTileAdded] and after each
  * [onClick].
  *
- * The process-level [MonologueApplication] initializes [SyncCoordinator] when the tile's process
+ * The process-level [ArcViewApplication] initializes [SyncCoordinator] when the tile's process
  * starts, so the tile always has a fully-initialized coordinator to read and toggle.
  */
 class MasterSyncTileService : TileService() {

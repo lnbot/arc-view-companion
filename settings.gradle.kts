@@ -23,5 +23,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "monologue-orbital-companion"
+rootProject.name = "arc-view-companion"
 include(":app")

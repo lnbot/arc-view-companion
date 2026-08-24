@@ -1,4 +1,4 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 import android.app.Application
 import android.util.Log
@@ -12,13 +12,13 @@ import android.util.Log
  * listener, breaking background sync. By initializing here with the application context, all
  * monitoring outlives any single Activity and keeps running even when the UI is destroyed.
  */
-class MonologueApplication : Application() {
+class ArcViewApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
         Log.i(
             PebbleMessageKeys.LOG_TAG,
-            "MonologueApplication: initializing SyncCoordinator for the process lifetime.",
+            "ArcViewApplication: initializing SyncCoordinator for the process lifetime.",
         )
         // Idempotent — safe even if some component also calls it.
         SyncCoordinator.initialize(this)

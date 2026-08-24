@@ -1,4 +1,4 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 import android.Manifest
 import android.app.Activity
@@ -68,7 +68,7 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 /**
- * The main configuration screen for the Monologue Orbital Companion.
+ * The main configuration screen for the Arc View Companion.
  *
  * Wires the phone-side [SyncCoordinator] to user-facing Material 3 controls:
  * - a [Switch] to enable/disable alarm syncing,
@@ -310,7 +310,7 @@ fun ConfigurationScreen(modifier: Modifier = Modifier) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(title = { Text("Monologue Orbital Companion") })
+            TopAppBar(title = { Text("Arc View Companion") })
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
@@ -513,7 +513,7 @@ fun ConfigurationScreen(modifier: Modifier = Modifier) {
             text = {
                 Text(
                     "Timer sync reads timer notifications from your clock app. " +
-                        "Please enable \"Monologue Orbital Companion\" in Notification access " +
+                        "Please enable \"Arc View Companion\" in Notification access " +
                         "settings, then turn Timer sync back on.",
                 )
             },
@@ -604,7 +604,7 @@ private fun ConfigurationScreenPreview() {
     }
 }
 
-private const val TAG = "MonologueConfigUI"
+private const val TAG = "ArcConfigUI"
 
 /**
  * Formats an epoch-millis timestamp as a friendly date/time, or returns "Never" when null (i.e. the

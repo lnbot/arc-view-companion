@@ -1,4 +1,4 @@
 <resources>
 
-    <style name="Theme.Monologueorbitalcompanion" parent="Theme.MaterialComponents.Light" />
+    <style name="Theme.Arcviewcompanion" parent="Theme.MaterialComponents.Light" />
 </resources>

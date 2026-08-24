@@ -1,4 +1,4 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 import android.app.Notification
 import android.service.notification.NotificationListenerService
@@ -14,7 +14,7 @@ class ClockTimerNotificationListener : NotificationListenerService() {
     }
 
     companion object {
-        private const val TAG = "MonologueClockListener";
+        private const val TAG = "ArcClockListener";
         var callback: TimerCallback? = null
 
         private val CLOCK_PACKAGES = setOf(

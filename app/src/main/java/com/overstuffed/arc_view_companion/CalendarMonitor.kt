@@ -1,4 +1,4 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 import android.Manifest
 import android.content.ContentResolver
@@ -17,7 +17,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Monitors the phone's system calendar events and pushes their timestamps to the Monologue Orbital
+ * Monitors the phone's system calendar events and pushes their timestamps to the Arc View
  * watchface whenever changes are detected.
  *
  * Behaviour:

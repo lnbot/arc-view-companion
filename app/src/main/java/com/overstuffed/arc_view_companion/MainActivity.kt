@@ -1,4 +1,4 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,7 +9,7 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import com.overstuffed.monologue_orbital_companion.ui.theme.MonologueorbitalcompanionTheme
+import com.overstuffed.arc_view_companion.ui.theme.ArcviewcompanionTheme
 import kotlinx.serialization.Serializable
 
 class MainActivity : ComponentActivity() {
@@ -17,15 +17,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // SyncCoordinator is initialized once by MonologueApplication for the lifetime of the
+        // SyncCoordinator is initialized once by ArcViewApplication for the lifetime of the
         // process, so background sync (alarm receiver, calendar observer, Pebble listener) keeps
         // running even when this Activity is destroyed. Nothing to do here.
 
         enableEdgeToEdge()
 
         setContent {
-            MonologueorbitalcompanionTheme {
-                MonologueNavHost()
+            ArcviewcompanionTheme {
+                ArcNavHost()
             }
         }
     }
@@ -43,7 +43,7 @@ private data object ConfigurationRoute : NavKey
  * [NavDisplay] keeps navigation architecture in place for any future screens.
  */
 @Composable
-private fun MonologueNavHost() {
+private fun ArcNavHost() {
     val backStack = rememberNavBackStack(ConfigurationRoute)
 
     NavDisplay(

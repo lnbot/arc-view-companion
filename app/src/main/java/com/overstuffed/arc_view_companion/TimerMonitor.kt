@@ -1,4 +1,4 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 import android.content.Context
 import android.provider.Settings
@@ -11,7 +11,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Monitors the phone's active timer finish time and pushes its timestamp to the Monologue Orbital
+ * Monitors the phone's active timer finish time and pushes its timestamp to the Arc View
  * watchface (message key 113, `uint32` epoch seconds) whenever it changes.
  *
  * Unlike [AlarmMonitor] (which polls [android.app.AlarmManager]) and [CalendarMonitor] (which uses a

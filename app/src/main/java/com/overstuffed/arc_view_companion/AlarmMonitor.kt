@@ -1,4 +1,4 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 import android.app.AlarmManager
 import android.content.BroadcastReceiver
@@ -14,7 +14,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Monitors the phone's next scheduled system alarm and pushes its timestamp to the Monologue Orbital
+ * Monitors the phone's next scheduled system alarm and pushes its timestamp to the Arc View
  * watchface whenever it changes.
  *
  * It reads the next alarm via [AlarmManager.getNextAlarmClock] (available since API 21; our minSdk is

@@ -1,8 +1,8 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 /**
  * Describes a single system calendar that the user can enable or disable for syncing to the
- * Monologue Orbital watchface.
+ * Arc View watchface.
  *
  * @param calendarId the calendar's ID in [android.provider.CalendarContract.Calendars].
  * @param displayName the user-facing name of the calendar.

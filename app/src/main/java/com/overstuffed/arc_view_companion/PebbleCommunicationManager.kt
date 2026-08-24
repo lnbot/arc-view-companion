@@ -1,4 +1,4 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -47,7 +47,7 @@ data class ChannelSyncStatus(
 
 /**
  * Coroutine-friendly wrapper around the classic PebbleKit API ([PebbleKit.sendDataToPebble]) for
- * pushing data to the Monologue Orbital watchface.
+ * pushing data to the Arc View watchface.
  *
  * This uses the **legacy/classic PebbleKit** broadcast-based path
  * (`com.getpebble.action.app.SEND`) which has no active-app gate and works reliably on Core

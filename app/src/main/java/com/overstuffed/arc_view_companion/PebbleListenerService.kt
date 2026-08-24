@@ -1,4 +1,4 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -13,7 +13,7 @@ import com.getpebble.android.kit.util.PebbleDictionary
 import java.util.UUID
 
 /**
- * Receives AppMessages from the Monologue Orbital watchface via the classic PebbleKit broadcast
+ * Receives AppMessages from the Arc View watchface via the classic PebbleKit broadcast
  * path.
  *
  * Instead of the PebbleKit2 service-based listener (which required a manifest-declared exported

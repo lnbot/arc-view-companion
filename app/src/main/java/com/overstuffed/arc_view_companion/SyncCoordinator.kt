@@ -1,4 +1,4 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 import android.content.Context
 import android.util.Log
@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Central coordinator for synchronizing phone-side data (alarms, calendar events) with the
- * Monologue Orbital watchface.
+ * Arc View watchface.
  *
  * [requestSync] is the single entry point called by [PebbleListenerService] whenever the watch asks
  * for a re-sync. When an individual data source ([AlarmMonitor], [CalendarMonitor]) has been

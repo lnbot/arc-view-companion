@@ -1,4 +1,4 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey

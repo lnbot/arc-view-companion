@@ -6,13 +6,13 @@ plugins {
 }
 
 android {
-    namespace = "com.overstuffed.monologue_orbital_companion"
+    namespace = "com.overstuffed.arc_view_companion"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.overstuffed.monologue_orbital_companion"
+        applicationId = "com.overstuffed.arc_view_companion"
         minSdk = 26
         targetSdk = 37
         versionCode = 2

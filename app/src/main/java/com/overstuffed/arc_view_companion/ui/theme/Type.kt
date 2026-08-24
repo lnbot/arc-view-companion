@@ -1,4 +1,4 @@
-package com.overstuffed.monologue_orbital_companion.ui.theme
+package com.overstuffed.arc_view_companion.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle

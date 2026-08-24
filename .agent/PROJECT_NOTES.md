@@ -1,4 +1,4 @@
-# Monologue Orbital Companion — Development Notes & Architectural Context
+# Arc View Companion — Development Notes & Architectural Context
 
 > Handoff document for future agents. This explains WHY the app is implemented the way it is,
 > the communication protocol, the PebbleKit saga, and the pitfalls we hit. Read this before
@@ -8,13 +8,13 @@
 
 ## 1. What This App Is
 
-An Android companion app for a Pebble watchface called "Monologue Orbital"
+An Android companion app for a Pebble watchface called "Arc View"
 (UUID `c4b040f4-ea4c-481c-8050-355006f5804d`). It pushes upcoming **alarm**, **calendar event**,
 and **timer** times (epoch seconds) to the watchface over the Pebble AppMessage protocol,
 whenever the watch is connected and any sync feature is enabled.
 
-- App name: **Monologue Orbital Companion**
-- Package / applicationId: `com.overstuffed.monologue_orbital_companion`
+- App name: **Arc View Companion**
+- Package / applicationId: `com.overstuffed.arc_view_companion`
 - SDK: `compileSdk = 37`, `targetSdk = 37`, `minSdk = 26`
 - UI: Jetpack Compose + Material 3 (single configuration page)
 - Language: Kotlin, coroutines + StateFlow
@@ -38,7 +38,7 @@ features are enabled.
 
 | File | Responsibility |
 |------|----------------|
-| `MonologueApplication.kt` | Application subclass. Calls `SyncCoordinator.initialize(this)` once for the whole process. Decouples sync from the Activity lifecycle. |
+| `ArcViewApplication.kt` | Application subclass. Calls `SyncCoordinator.initialize(this)` once for the whole process. Decouples sync from the Activity lifecycle. |
 | `MainActivity.kt` | Single activity hosting the Compose UI. No sync lifecycle code (that lives in the Application + Service now). |
 | `ConfigurationScreen.kt` | The only screen. Toggles (alarm/calendar/timer), per-calendar checkboxes, force-sync button, notification-access dialog, status section. |
 | `SyncCoordinator.kt` | Singleton facade. Owns monitors + `PebbleCommunicationManager`, enable/disable flags (StateFlows), persistence wiring, foreground-service start/stop (`updateServiceState()`), `requestSync()` (responds to watch SyncRequest AND UI force-sync). |
@@ -229,7 +229,7 @@ Classic sends are fire-and-forget broadcasts, so we built our own feedback:
 - Runs **only while any of alarm/calendar/timer sync is enabled**
   (`SyncCoordinator.updateServiceState()`).
 - `START_STICKY`; notification (low importance) taps back into the app.
-- `SyncCoordinator` is initialized in `MonologueApplication` (process-scoped), NOT in the
+- `SyncCoordinator` is initialized in `ArcViewApplication` (process-scoped), NOT in the
   Activity — monitoring survives Activity death. The service does NOT own shutdown; monitors are
   gated by their enabled flags.
 
@@ -242,7 +242,7 @@ Classic sends are fire-and-forget broadcasts, so we built our own feedback:
 
 ## 9. UI / UX details
 
-- Single scrollable Material 3 screen ("Monologue Orbital Companion").
+- Single scrollable Material 3 screen ("Arc View Companion").
 - Sections: Sync Preferences (alarm / calendar / timer switches), Calendars (per-calendar
   checkboxes, visible only when calendar sync on), Sync Now button (+ Refresh Calendars),
   Status section.

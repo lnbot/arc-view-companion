@@ -1,9 +1,9 @@
-package com.overstuffed.monologue_orbital_companion
+package com.overstuffed.arc_view_companion
 
 import java.util.UUID
 
 /**
- * Shared constants for the Monologue Orbital Pebble watchface companion.
+ * Shared constants for the Arc View Pebble watchface companion.
  *
  * These keys must agree exactly with the values defined on the watchface (C) side of
  * the AppMessage protocol.
@@ -13,10 +13,10 @@ import java.util.UUID
  */
 object PebbleMessageKeys {
 
-    /** Log tag used across all Monologue Orbital Companion components. */
-    const val LOG_TAG = "MonologueCompanion"
+    /** Log tag used across all Arc View Companion components. */
+    const val LOG_TAG = "ArcCompanion"
 
-    /** UUID of the "Monologue Orbital" watchface this app talks to. */
+    /** UUID of the "Arc View" watchface this app talks to. */
     val WATCHFACE_UUID: UUID = UUID.fromString("c4b040f4-ea4c-481c-8050-355006f5804d")
 
     /** `uint32`: Next alarm epoch seconds, phone -> watch. */

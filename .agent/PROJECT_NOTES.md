@@ -32,6 +32,9 @@ whenever the watch is connected and any sync feature is enabled.
 The watchface may request a sync at any time by sending key 110; the app re-pushes whatever
 features are enabled.
 
+> **Key type:** Keys are `UInt` (PebbleKit 2 models an AppMessage as
+> `PebbleDictionary = Map<UInt, PebbleDictionaryItem>`).
+
 ---
 
 ## 2. Architecture / File Map
@@ -42,8 +45,8 @@ features are enabled.
 | `MainActivity.kt` | Single activity hosting the Compose UI. No sync lifecycle code (that lives in the Application + Service now). |
 | `ConfigurationScreen.kt` | The only screen. Toggles (alarm/calendar/timer), per-calendar checkboxes, force-sync button, notification-access dialog, status section. |
 | `SyncCoordinator.kt` | Singleton facade. Owns monitors + `PebbleCommunicationManager`, enable/disable flags (StateFlows), persistence wiring, foreground-service start/stop (`updateServiceState()`), `requestSync()` (responds to watch SyncRequest AND UI force-sync). |
-| `PebbleCommunicationManager.kt` | All Pebble communication: send alarm/calendar/timer, ACK/NACK receivers, 5s timeout + retry, per-channel transmit-status StateFlows, `isWatchConnected()` (PK2 + legacy fallback). |
-| `PebbleListenerService.kt` | Runtime BroadcastReceiver for `com.getpebble.action.app.RECEIVE` (watch → phone data). Detects key 110 → `SyncCoordinator.onWatchSyncRequested()`. |
+| `PebbleCommunicationManager.kt` | All Pebble **sending** via PebbleKit 2 (`DefaultPebbleSender`), per-channel transmit-status StateFlows, timeout-retry, `isWatchConnected()` (PK2 `DefaultPebbleInfoRetriever`). |
+| `PebbleListenerService.kt` | PebbleKit 2 **receiving**: a `BasePebbleListenerService` subclass, declared in the manifest and bound by the Pebble mobile app. Detects key 110 → `SyncCoordinator.onWatchSyncRequested()`. |
 | `AlarmMonitor.kt` | Reads `AlarmManager.getNextAlarmClock()`; listens for `ACTION_NEXT_ALARM_CLOCK_CHANGED`; sends alarm epoch (0 when no alarm). |
 | `CalendarMonitor.kt` | Queries `CalendarContract` for the next day's events (max 16, nearest first); ContentObserver on events/calendars; per-calendar filtering; sends timestamp list. |
 | `TimerMonitor.kt` | Reads timer state from `ClockTimerNotificationListener`; sends timer end epoch (0 when none). |
@@ -57,97 +60,106 @@ features are enabled.
 
 1. Monitor fires (change detected, or requestSync).
 2. `SyncCoordinator` calls `PebbleCommunicationManager.sendAlarmSync/sendCalendarSync/sendTimerSync`.
-3. The manager arms a 5s timeout **before** broadcasting (ordering matters — see §6).
-4. Broadcasts via legacy `PebbleKit.sendDataToPebbleWithTransactionId(...)` (fire-and-forget intent).
-5. Status set optimistically to `Sent (waiting ACK)`.
-6. ACK/NACK arrive via runtime BroadcastReceivers (RECEIVER_EXPORTED on API 33+).
-7. ACK → `Success (ACK)` + records `lastSuccessfulSyncTime`; NACK → `Failed (NACK[...])` (success time untouched); timeout → retry (max 3 attempts), then `Failed (timeout)`.
+3. The manager builds a `PebbleDictionary` and launches `sendWithRetry` on its IO scope.
+4. `sendWithRetry` calls `DefaultPebbleSender.sendDataToPebble(WATCHFACE_UUID, data)` (serialized
+   through a `Mutex`) and inspects the returned `Map<WatchIdentifier, TransmissionResult>`.
+5. Status is set optimistically to `Sending…` before the call, then to the final outcome:
+   - `Success` → `Success` + records `lastSuccessfulSyncTime`.
+   - `FailedTimeout` → retried up to `MAX_SEND_ATTEMPTS` (3), then `Failed (timeout)`.
+   - Any other failure (watch not connected, NACK, different app open, no permission, unknown) →
+     terminal `Failed (...)`.
+
+### Receive path
+
+1. The Pebble mobile app **binds** `PebbleListenerService` (manifest-declared, exported, intent
+   filter `io.rebble.pebblekit2.RECEIVE_DATA_FROM_WATCH`) and calls `onMessageReceived(...)`.
+2. Non-watchface UUIDs → `ReceiveResult.Nack`; our UUID with key 110 → `ReceiveResult.Ack` and
+   `SyncCoordinator.onWatchSyncRequested()`.
+3. PebbleKit 2 relays our `ReceiveResult` back to the watch as the AppMessage ACK/NACK — we no
+   longer send ACKs/NACKs by hand.
 
 ---
 
 ## 3. The PebbleKit Saga (read this before touching communication code)
 
-This is the most important section. We went through three phases.
+We went through several phases. **The current state is PebbleKit2-only (§3.4).**
 
-### 3.1 Started with PebbleKitAndroid2 (`io.rebble.pebblekit2:client:1.2.0`)
+### 3.1 Started with PebbleKitAndroid2 (`io.rebble.pebblekit2:client`)
 
 Initial implementation used the modern community-maintained SDK:
 - Receiving: `BasePebbleListenerService` (bound service).
 - Sending: `DefaultPebbleSender.sendDataToPebble()` with `PebbleDictionaryItem` map.
 - Connectivity: `DefaultPebbleInfoRetriever` (content provider).
 
-**Why we abandoned it:** On real hardware with the Core Devices Pebble app
+**Why we abandoned it (temporarily):** On real hardware with the Core Devices Pebble app
 (`coredevices.coreapp`), every send returned **`FailedDifferentAppOpen`**, and SyncRequest
 messages were never received.
 
 Root causes identified:
 - PK2's sender is a relay: Core Devices rejects sends with `FailedDifferentAppOpen` unless its
   tracked "active app" (`content://coredevices.coreapp.pebblekit/activeApp/<serial>`) matches our
-  UUID — but Core's `startAppOnTheWatch` only flips that record optimistically and does NOT
-  actually foreground the watchface (verified on-device; also documented by the
-  bquelhas/pebble-steer project).
+  UUID. If the watchface was not actually the foreground watch app, sends were rejected.
 - `BasePebbleListenerService` silently drops incoming messages via a caller-package check against
-  a DataStore-selected app; if the selection is empty/mismatched, messages vanish with only a
-  warning log.
+  the app picked by `DefaultPebbleAndroidAppPicker`; if the selection is empty/mismatched, messages
+  vanish with only a warning log.
 
 ### 3.2 Switched to legacy PebbleKit (`com.getpebble:pebblekit:4.0.1@aar`)
 
-The Steer project (`https://github.com/bquelhas/pebble-steer`) proved the **classic broadcast path**
-works on Core Devices: `PebbleKit.sendDataToPebble()` broadcasts
-`com.getpebble.action.app.SEND`, which Core forwards **regardless of the active-app gate**.
-The classic path has NO active-app check.
-
-Current architecture therefore uses classic PebbleKit for **all sending and receiving**:
+To work around the active-app gate we temporarily used the **classic broadcast path**, which has
+no active-app check:
 - Send: `PebbleKit.sendDataToPebbleWithTransactionId(context, WATCHFACE_UUID, dict, txnId)`.
-- Receive: a manually-registered runtime BroadcastReceiver for `com.getpebble.action.app.RECEIVE`,
-  registered with **`RECEIVER_EXPORTED` on API 33+** (the library's own
-  `registerReceivedDataHandler` omits the flag and silently fails on Android 13+).
-- Launch: `PebbleKit.startAppOnPebble(context, WATCHFACE_UUID)`.
-- The `PebbleKit` 4.0.1 AAR requires the Sonatype OSS repo in `settings.gradle.kts`.
+- Receive: a manually-registered runtime BroadcastReceiver for `com.getpebble.action.app.RECEIVE`
+  (registered with `RECEIVER_EXPORTED` on API 33+).
+- Feedback: hand-rolled `RECEIVE_ACK` / `RECEIVE_NACK` receivers + a 5s timeout/retry loop.
+- The `PebbleKit` 4.0.1 AAR required the Sonatype OSS repo in `settings.gradle.kts`.
 
-### 3.3 Both libraries now coexist
+### 3.3 Both libraries coexisted
 
-`io.rebble.pebblekit2:client:1.2.0` was re-added **only** for `isWatchConnected()`, because its
-`DefaultPebbleInfoRetriever.getConnectedWatches()` reliably queries Core Devices'
-`content://<package>.pebblekit/connectedWatches` provider.
+`io.rebble.pebblekit2:client` was kept alongside legacy **only** for `isWatchConnected()`, because
+its `DefaultPebbleInfoRetriever.getConnectedWatches()` reliably queries Core Devices'
+`content://<package>.pebblekit/connectedWatches` provider (the legacy state-provider query always
+returned false on a real Android 16 phone).
 
-Conflicts: none — package names differ (`com.getpebble.android.kit.*` vs `io.rebble.pebblekit2.*`),
-both AARs have minimal manifests, transitive deps already align. **Do NOT enable Jetifier**
-(it breaks PK2); it is NOT enabled in `gradle.properties`.
+### 3.4 Back to PebbleKit2-only (current)
+
+**The watchface was fixed so PK2's active-app requirement is satisfied** (the watchface now
+reliably becomes/registers as the active app, so Core forwards AppMessages instead of rejecting
+them with `FailedDifferentAppOpen`). With that fixed, the app no longer needs the classic broadcast
+path at all:
+
+- **Dependency:** only `io.rebble.pebblekit2:client` (legacy `com.getpebble:pebblekit` removed, and
+  the Sonatype OSS repo was dropped — PK2 is on Maven Central).
+- **Send:** `DefaultPebbleSender.sendDataToPebble(...)` — a suspending request/response that returns
+  the real per-watch `TransmissionResult`. This replaces the fire-and-forget broadcast + manual
+  ACK/NACK receivers + timeout bookkeeping.
+- **Receive:** `PebbleListenerService : BasePebbleListenerService`, manifest-declared and bound by
+  the Pebble app.
+- **Connectivity:** `DefaultPebbleInfoRetriever.getConnectedWatches()` (PK2 only; no legacy
+  provider fallback).
+
+> **Lesson:** the classic path was only ever a workaround for the watchface-side active-app
+> problem. Once that was fixed, PK2 alone is simpler AND gives us real delivery results. Do NOT
+> re-add legacy PebbleKit.
 
 ---
 
-## 4. isWatchConnected() — why it's layered
+## 4. isWatchConnected()
 
-`PebbleKit.isWatchConnected()` in the 4.0.1 AAR is **broken on Android 14+ (API 34+)**:
-it historically called `context.registerReceiver(null, intentFilter)` as a probe, which throws
-`IllegalArgumentException` on API 34+ (null receiver is disallowed). We did NOT use it.
+`PebbleCommunicationManager.isWatchConnected(context)` uses **PebbleKit2 only**:
 
-Note: the upstream pebble-android-sdk master branch replaced that with a ContentProvider query
-(`content://com.getpebble.android.provider.basalt/state` then `.../state`) — but the 4.0.1 AAR
-predates that, so we ported the *concept* as a fallback.
+1. `DefaultPebbleInfoRetriever(context).getConnectedWatches().first()` — resolves the installed
+   Pebble mobile app (typically Core Devices) via `DefaultPebbleAndroidAppPicker`
+   (`queryIntentServices` on `io.rebble.pebblekit2.SEND_DATA_TO_WATCH`) and queries its
+   `content://<app-package>.pebblekit/connectedWatches` provider. Non-empty list → connected.
+2. Everything wrapped in try/catch; logs failures; never crashes.
 
-Current `isWatchConnected(context)` implementation (in `PebbleCommunicationManager.kt`):
-1. **Primary:** `DefaultPebbleInfoRetriever(context).getConnectedWatches().first()` (PK2).
-   Non-empty list → connected. Works via Core's `...pebblekit/connectedWatches` provider.
-2. **Fallback:** legacy basalt → primary state-provider query (`content://com.getpebble.android.provider.basalt/state`,
-   `content://com.getpebble.android.provider/state`, column index 0 == 1 → connected).
-3. Everything wrapped in try/catch; logs which path succeeded; never crashes.
+> **Field-proven fact:** the legacy state-provider query
+> (`content://com.getpebble.android.provider[.basalt]/state`) always returned false on a real
+> Android 16 phone with Core Devices, which is why it is gone. PK2's `getConnectedWatches()` is the
+> only reliable connectivity source.
 
-> **Field-proven fact:** The legacy fallback (basalt → primary state-provider query to
-> `content://com.getpebble.android.provider.basalt/state` and
-> `content://com.getpebble.android.provider/state`) **always returned false on a real Android 16
-> phone** — it never worked in practice, even though the query pattern looks correct per the
-> upstream source. The effectively-working path is the **PK2 path**
-> (`DefaultPebbleInfoRetriever.getConnectedWatches()` via
-> `content://coredevices.coreapp.pebblekit/connectedWatches`). Treat PK2 as the primary/only
-> reliable connectivity source; the legacy fallback is best-effort defense in depth at most.
-> If PK2 is ever removed, `isWatchConnected()` will need a different reliable mechanism (the
-> legacy provider query is not a viable fallback on modern Android/Core Devices).
-
-The UI now checks `isWatchConnected()` on the **Force Sync** button: connected → sync; not
-connected → "Cannot Sync" dialog with OK dismiss. (Previously the check was removed entirely
-because it always returned false; it was restored once the check worked.)
+The UI checks `isWatchConnected()` on the **Force Sync** button: connected → sync; not connected →
+"Cannot Sync" dialog with OK dismiss.
 
 ---
 
@@ -179,37 +191,34 @@ because it always returned false; it was restored once the check worked.)
 - Multiple timer apps: earliest finish wins; app must never crash in that case (single-timer
   assumption is safe).
 - No timer → send `0`.
-- Key 113, single uint32, shares ACK/NACK + timeout machinery.
+- Key 113, single uint32, shares the send/retry machinery.
 
 ---
 
-## 6. ACK / NACK — the feedback loop
+## 6. Delivery feedback — now handled by PebbleKit 2
 
-Classic sends are fire-and-forget broadcasts, so we built our own feedback:
+With PebbleKit 2 there is **no manual ACK/NACK protocol code**. `DefaultPebbleSender.sendDataToPebble`
+is a suspending request/response over a bound service, and it returns the delivery result the watch
+reported:
 
-- Broadcast actions (from pebble-android-sdk `Constants.java`):
-  - `INTENT_APP_SEND` = `com.getpebble.action.app.SEND`
-  - `INTENT_APP_RECEIVE` = `com.getpebble.action.app.RECEIVE` (watch→phone data)
-  - `INTENT_APP_RECEIVE_ACK` = `com.getpebble.action.app.RECEIVE_ACK`
-  - `INTENT_APP_RECEIVE_NACK` = `com.getpebble.action.app.RECEIVE_NACK`
-  - **Important:** ACK/NACK from a SENT message arrive on `RECEIVE_ACK`/`RECEIVE_NACK`, NOT on
-    `ACK`/`NACK` (those are the reverse channel, acknowledging messages received FROM the watch).
-- Extras: `"uuid"` (Serializable `java.util.UUID`) and `"transaction_id"` (int). **No error code
-  extra exists in the legacy protocol** — NACKs carry only the transaction id. Code that probes
-  for error extras is defensive only; a NACK essentially means "sent but rejected/never received".
-- Per-channel transaction IDs: **1 = ALARM, 2 = CALENDAR, 3 = TIMER** — used to route
-  ACK/NACK/timeout to the right channel's status StateFlow.
-- Receivers must be registered with `RECEIVER_EXPORTED` on API 33+.
+| `TransmissionResult` | Meaning | Our status string |
+|----------------------|---------|-------------------|
+| `Success` | watch accepted the AppMessage | `Success` (+ records `lastSuccessfulSyncTime`) |
+| `FailedTimeout` | no response in time | retried up to 3 attempts, then `Failed (timeout)` |
+| `FailedWatchNotConnected` | watch not connected | `Failed (watch not connected)` |
+| `FailedWatchNacked` | watch replied NACK | `Failed (NACK from watch)` |
+| `FailedDifferentAppOpen` | another app is foreground on the watch | `Failed (different app open on watch)` |
+| `FailedNoPermissions` | our package not in the watchapp's `companionApp` list | `Failed (no permission — add to companionApp)` |
+| `Unknown` | older PK2 on the watch side | `Failed (unknown...)` |
 
-### Timeout + retry
-- 5s timeout per attempt (`ACK_TIMEOUT_MS = 5_000`), `MAX_SEND_ATTEMPTS = 3` (initial + 2 retries).
-- Retry happens **on timeout only** — NOT on NACK (user decision).
-- The timer is armed **before** broadcasting (a reply can never beat the timer — eliminates the
-  false-timeout-after-ack race).
-- Single-flight per channel: a new send cancels the old pending timer; identity check prevents
-  stale timers from firing.
-- Lock ordering: `sendMutex` → `timeoutMutex` (retry is launched outside `timeoutMutex` to avoid
-  inversion).
+- `sendDataToPebble` also returns **null** when the Pebble mobile app is not reachable →
+  `Failed (Pebble app not reachable)`; an **empty map** (no connected watches) →
+  `Failed (no connected watch)`.
+- **Retry policy:** retry **only** on `FailedTimeout` (user decision); every other failure is
+  terminal.
+- Attempts are serialized through a single `sendMutex`; the mutex is held only for the duration of
+  one send, so a slow channel's retry loop does not block the others between attempts.
+- `lastSuccessfulSyncTime` is only advanced on a genuine `Success`.
 
 ### Transmit-status StateFlows (shown on the config page)
 - Per channel: `ChannelSyncStatus(lastTransmitStatus: String?, lastSuccessfulSyncTime: Long?)`.
@@ -257,41 +266,58 @@ Classic sends are fire-and-forget broadcasts, so we built our own feedback:
 ## 10. Gotchas & Lessons Learned (cheat sheet)
 
 1. `registerReceiver(null, ...)` throws on API 34+ → don't rely on probe-based connectivity.
-2. PebbleKit2's `FailedDifferentAppOpen` with Core Devices is a real, unfixable-on-our-side
-   issue → use the classic broadcast path for sends.
-3. On API 33+, Pebble broadcasts NEED explicit `RECEIVER_EXPORTED`/`RECEIVER_NOT_EXPORTED`
-   flags; the legacy lib's helpers omit them and silently fail.
-4. The watch→phone confirmation actions are `RECEIVE_ACK`/`RECEIVE_NACK` (not `ACK`/`NACK`).
-5. The legacy NACK carries **no error code**.
-6. Use `connectedDevice` FGS, not `dataSync` (Android 15+ 6h/day cap).
-7. Don't enable Jetifier (breaks PebbleKit2); leave `gradle.properties` alone.
-8. `PebbleDictionary` keys are `Int` in legacy PebbleKit (not `UInt` like PK2).
-9. Send `0` as the "clear/no value" sentinel (alarm & timer) so the watch clears stale UI.
-10. The classic send is fire-and-forget → implement feedback via transaction-id-keyed
-    ACK/NACK receivers + timeout/retry.
-11. All-day events excluded from calendar sync (`allDay != 1`).
-12. Arm timeouts before broadcasting; use identity checks + mutexes to avoid stale-timer races.
-13. The legacy PebbleKit state-provider query (`content://com.getpebble.android.provider[.basalt]/state`)
-    always returns false on a real Android 16 phone with Core Devices — do NOT rely on it for
-    connectivity; use PebbleKit2's `getConnectedWatches()` (via `coredevices.coreapp.pebblekit` provider).
+2. PebbleKit2's `FailedDifferentAppOpen` with Core Devices is caused by the wrong watch app being
+   foreground on the watch; it is fixed on the **watchface** side, not the phone side.
+3. The app is **PebbleKit2-only**. Do NOT re-introduce legacy `com.getpebble:pebblekit` — the
+   classic broadcast path was only a workaround for the active-app problem.
+4. `PebbleDictionary` keys are `UInt` in PK2 (`Map<UInt, PebbleDictionaryItem>`); the watchface
+   still uses the same integer values (110–113).
+5. `DefaultPebbleSender.sendDataToPebble` returns `Map<WatchIdentifier, TransmissionResult>?` — a
+   real delivery result. `null` = Pebble app unreachable; empty map = no connected watches.
+6. `PebbleListenerService` must be `android:exported="true"` with the
+   `io.rebble.pebblekit2.RECEIVE_DATA_FROM_WATCH` intent filter so the Pebble app can bind it.
+7. `BasePebbleListenerService` already drops messages from non-picked apps via
+   `DefaultPebbleAndroidAppPicker` (auto-selects the first eligible Pebble app by default).
+8. Use `connectedDevice` FGS, not `dataSync` (Android 15+ 6h/day cap).
+9. Don't enable Jetifier (breaks PK2); leave `gradle.properties` alone.
+10. Send `0` as the "clear/no value" sentinel (alarm & timer) so the watch clears stale UI.
+11. Retry only on `FailedTimeout`; other failures are terminal. `lastSuccessfulSyncTime` only
+    advances on `Success`.
+12. All-day events excluded from calendar sync (`allDay != 1`).
+13. PK2 resolves the Pebble mobile app through the `io.rebble.pebblekit2.SEND_DATA_TO_WATCH`
+    intent filter; only apps exposing that are eligible.
+14. **PebbleKit2 1.3.x requires Kotlin ≥ 2.4.** Every 1.3.x release is compiled with Kotlin 2.4.0
+    metadata and pulls `kotlin-stdlib:2.4.0`; the 2.2.x compiler can only read metadata up to 2.3.0,
+    so 1.2.0 was the newest usable version before the toolchain bump. The project now pins Kotlin
+    `2.4.20`. If you ever need to change the Kotlin version: AGP 9's built-in Kotlin aligns KGP to
+    whichever `org.jetbrains.kotlin.*` plugin the root `plugins {}` block declares, so bumping
+    `kotlin` + `jetbrainsKotlinPluginSerialization` together is enough (no explicit `buildscript`
+    classpath needed).
 
 ## 11. Current status
 
-- Builds and runs; verified on a Pixel 5 phone emulator (UI, toggles, dialogs, no crashes) and
-  on real hardware with a Pebble (alarm + calendar sync + ACK feedback confirmed working).
-- Timer sync added; needs real-hardware validation of notification parsing + key 113 delivery.
-- Open items if revisited:
+- Builds and runs (`:app:assembleDebug` green). PebbleKit2-only migration complete: legacy
+  PebbleKit dependency + Sonatype OSS repo removed; sends via `DefaultPebbleSender`; receives via
+  `BasePebbleListenerService`.
+- Toolchain: AGP 9.5.3, Gradle 9.6.0, Kotlin 2.4.20 (KGP aligned by AGP 9 built-in Kotlin), KSP
+  2.3.15, PebbleKit2 1.3.2. Unit tests green (`:app:testDebugUnitTest`).
+- Previously verified on a Pixel 5 phone emulator (UI, toggles, dialogs, no crashes) and on real
+  hardware with a Pebble (alarm + calendar sync confirmed working) using the classic path.
+- **Open items if revisited:**
+  - Real-hardware validation of the PK2-only build (send results, key 110 receive, timer key 113
+    delivery).
   - Auto-activate timer sync after notification access is granted (currently the dialog asks the
     user to re-toggle).
-  - `isWatchfaceRunning()` was removed (classic path has no gate); could be re-added as a
-    content-provider query if the UI ever needs it for a "watchface not running" hint.
   - `SyncCoordinator.shutdown()` exists for cleanup but is not called on Activity destroy
     (intentional — app-scoped coordinator).
 
 ## 12. Authoritative references
 
-- Legacy PebbleKit source (use this as the source of truth for classic API behavior):
-  `https://github.com/pebble/pebble-android-sdk/` (PebbleKit/PebbleKit/src/main/java/com/getpebble/android/kit/)
 - PebbleKit2: `https://github.com/pebble-dev/PebbleKitAndroid2`
-- Steer (working classic-PebbleKit companion, same Core Devices pitfalls):
+  (artifacts `io.rebble.pebblekit2:*` on Maven Central; sources jars are a reliable reference for
+  `BasePebbleListenerService`, `DefaultPebbleSender`, `DefaultPebbleInfoRetriever`,
+  `PebbleDictionaryItem`, `TransmissionResult`).
+- Legacy PebbleKit source (historical only — no longer used):
+  `https://github.com/pebble/pebble-android-sdk/`
+- Steer (classic-PebbleKit companion, historical reference for the Core Devices pitfalls):
   `https://github.com/bquelhas/pebble-steer`

@@ -112,11 +112,11 @@ object SyncCoordinator {
         alarmMonitor = AlarmMonitor(appContext!!, manager)
         calendarMonitor = CalendarMonitor(appContext!!, manager)
         timerMonitor = TimerMonitor(appContext!!, manager)
-        // Start listening for incoming messages from the watch via classic PebbleKit broadcast,
-        // and for the watch's ACK/NACK confirmations of our outgoing sends. All Pebble broadcast
-        // receivers are registered here in one place so their lifecycles stay consistent.
-        PebbleListenerService.register(appContext!!)
-        manager.registerAckNackReceivers(appContext!!)
+        // Incoming watch -> phone messages are delivered by [PebbleListenerService], a
+        // PebbleKit 2 BasePebbleListenerService declared in the manifest and bound by the Pebble
+        // mobile app. It needs no runtime registration here — the Pebble app binds it on demand.
+        // Outgoing sends go through [PebbleCommunicationManager]'s DefaultPebbleSender, which
+        // reports the delivery result directly (no ACK/NACK receivers to register).
         Log.i(TAG, "initialize: SyncCoordinator ready (AlarmMonitor + CalendarMonitor + TimerMonitor created).")
         loadPersistedSettings()
     }
@@ -423,8 +423,6 @@ object SyncCoordinator {
         alarmMonitor?.cleanup()
         calendarMonitor?.cleanup()
         timerMonitor?.cleanup()
-        pebbleCommunicationManager?.unregisterAckNackReceivers()
-        PebbleListenerService.unregister(appContext ?: return)
         pebbleCommunicationManager?.close()
         syncScope?.cancel()
         syncScope = null

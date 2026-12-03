@@ -1,5 +1,6 @@
 package com.overstuffed.arc_view_companion
 
+import io.rebble.pebblekit2.common.model.PebbleDictionary
 import java.util.UUID
 
 /**
@@ -8,8 +9,8 @@ import java.util.UUID
  * These keys must agree exactly with the values defined on the watchface (C) side of
  * the AppMessage protocol.
  *
- * Keys are [Int] because the classic PebbleKit [com.getpebble.android.kit.util.PebbleDictionary]
- * API uses [Int] for dictionary keys.
+ * Keys are [UInt] because PebbleKit Android 2 models an AppMessage as a [PebbleDictionary]
+ * (`Map<UInt, PebbleDictionaryItem>`), i.e. dictionary keys are unsigned 32-bit integers.
  */
 object PebbleMessageKeys {
 
@@ -20,16 +21,16 @@ object PebbleMessageKeys {
     val WATCHFACE_UUID: UUID = UUID.fromString("c4b040f4-ea4c-481c-8050-355006f5804d")
 
     /** `uint32`: Next alarm epoch seconds, phone -> watch. */
-    const val KEY_SYNC_ALARM: Int = 111
+    val KEY_SYNC_ALARM: UInt = 111u
 
     /** `uint8[]`: Encoded list of calendar event epoch seconds (little-endian uint32), phone -> watch. */
-    const val KEY_SYNC_CALENDAR: Int = 112
+    val KEY_SYNC_CALENDAR: UInt = 112u
 
     /** `uint32`: Active timer finish epoch seconds, phone -> watch. 0 clears the watch's timer display. */
-    const val KEY_SYNC_TIMER: Int = 113
+    val KEY_SYNC_TIMER: UInt = 113u
 
     /** `uint8`: Flag sent by the watch -> phone to request a re-sync. */
-    const val KEY_SYNC_REQUEST: Int = 110
+    val KEY_SYNC_REQUEST: UInt = 110u
 }
 
 /**
@@ -37,7 +38,7 @@ object PebbleMessageKeys {
  * in **little-endian** byte order (least-significant byte first), exactly as the watchface expects
  * for [PebbleMessageKeys.KEY_SYNC_CALENDAR].
  *
- * For each timestamp only the lower 32 bits are kept ([uint32] semantics), so values beyond the year
+ * For each timestamp only the lower 32 bits are kept (`uint32` semantics), so values beyond the year
  * 2106 wrap as the C watchface expects.
  *
  * Example: `epochSeconds = [1700000000L]` (0x655B9A00) produces `[0x00, 0x9A, 0x5B, 0x65]`.

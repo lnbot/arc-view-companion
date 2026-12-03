@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
@@ -42,6 +43,18 @@
             android:name=".SyncService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- Receives AppMessages (e.g. the key-110 sync request) from the Arc View watchface via
+             PebbleKit 2. Exported so the Pebble mobile app (a separate app, e.g. Core Devices) can
+             bind it; this is the documented PebbleKit 2 companion-app contract. -->
+        <service
+            android:name=".PebbleListenerService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="io.rebble.pebblekit2.RECEIVE_DATA_FROM_WATCH" />
+            </intent-filter>
+        </service>
 
         <!-- Reads timer notifications from the system clock apps to power Timer sync (message key
              113). Requires the user to enable notification access for this app. -->

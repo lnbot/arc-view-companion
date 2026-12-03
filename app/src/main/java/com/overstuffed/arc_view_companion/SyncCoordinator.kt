@@ -44,12 +44,6 @@ object SyncCoordinator {
         requestSync()
     }
 
-    /**
-     * A hook the listener invokes when the watch requests a re-sync. Later tasks may point this at
-     * additional sync routines; until then it only logs.
-     */
-    var onSyncRequested: (() -> Unit)? = null
-
     var pebbleCommunicationManager: PebbleCommunicationManager? = null
         private set
 
@@ -409,9 +403,6 @@ object SyncCoordinator {
 
         // Timer sync is a re-read of the currently active timer when enabled.
         timerMonitor?.syncCurrentTimer()
-
-        onSyncRequested?.invoke()
-            ?: Log.d(TAG, "requestSync: no onSyncRequested hook set; skipping.")
     }
 
     // ---------------------------------------------------------------
